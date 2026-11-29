@@ -1,0 +1,80 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>공구 신청</title><link rel="stylesheet" href="style.css"></head>
+<body><main>
+<h1 id="title">공구 신청</h1>
+<section id="status">불러오는 중…</section>
+<form id="form" class="f" hidden>
+<section><div class="f"><label id="pickL">공구<select id="pick"></select></label><div id="items"></div></div></section>
+<section class="f"><label id="codeL" hidden>참여코드<input id="code" maxlength="30" autocomplete="off" placeholder="공구주가 알려준 코드"></label><label>이름·닉네임<input id="who" maxlength="30" required></label>
+<label>연락처<input id="phone" type="tel" maxlength="20" required></label>
+<label>수령 방법<select id="method" required><option value="">골라 주세요</option><option>반값택배</option><option>편의점택배</option></select></label>
+<label>받을 편의점 지점명<input id="store" maxlength="40" required placeholder="예: GS25 ○○점"></label>
+<label id="infoL">점포 번호 또는 주소<input id="storeInfo" maxlength="120" required></label>
+<label>메모 (선택)<input id="memo" maxlength="120"></label>
+<p class="mu" style="margin:0">입력한 정보는 공구 주문과 발송에 사용해요.</p></section>
+<section><div class="r"><b>입금할 금액</b><b id="sum">0원</b></div><p class="mu" id="fee"></p>
+<button class="m" id="go" style="width:100%">신청하기</button><p id="msg" role="alert"></p></section>
+</form>
+<section id="done" hidden></section>
+</main><script src="config.js"></script><script>
+const $=id=>document.getElementById(id),won=n=>Number(n).toLocaleString('ko-KR')+'원';
+const el=(t,text,cls)=>{const e=document.createElement(t);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
+const uuid=()=>Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12);
+let D,gid=new URLSearchParams(location.search).get('g'),qty={},req=uuid(),busy=false,finished=false;
+const group=()=>D.groups.find(g=>g.id===gid);
+async function load(){
+  if(busy||finished)return;
+  try{const r=await(await fetch(API_URL,{cache:'no-store'})).json();if(!r.ok)throw new Error(r.error);D=r;render();}
+  catch(e){if(!D)$('status').textContent='정보를 불러오지 못했어요. 잠시 후 새로고침해 주세요.';else $('msg').textContent='재고를 새로 불러오지 못했어요.';}
+}
+function render(){
+  const fixed=new URLSearchParams(location.search).get('g');
+  const open=D.groups.filter(g=>!g.closed);
+  if(!fixed&&!open.some(g=>g.id===gid))gid=open[0]&&open[0].id;
+  const g=group();
+  if(!g||g.closed){$('form').hidden=true;$('status').hidden=false;$('status').textContent=g?'마감된 공구예요.':'지금 신청할 수 있는 공구가 없어요.';return;}
+  $('status').hidden=true;$('form').hidden=false;$('title').textContent=g.name;
+  $('codeL').hidden=!g.needsCode;$('code').required=g.needsCode;
+  $('pickL').hidden=!!fixed||open.length<2;
+  if(document.activeElement!==$('pick')){$('pick').replaceChildren(...open.map(x=>new Option(x.name,x.id)));$('pick').value=gid;}
+  const focus=document.activeElement&&document.activeElement.dataset.id;
+  const gone=[];
+  $('items').replaceChildren(...g.items.map(i=>{
+    if(i.left!==null&&(qty[i.id]||0)>i.left){qty[i.id]=i.left;gone.push(i.name);}
+    const row=el('label',null,'it'),info=el('span'),inp=el('input');
+    info.append(el('b',i.name),el('span',won(i.price)+(i.left===null?'':i.left?' · 남은 '+i.left+'개':' · 마감'),'mu'));
+    inp.type='number';inp.min=0;inp.max=i.left===null?9999:i.left;inp.inputMode='numeric';inp.placeholder='0';inp.dataset.id=i.id;
+    inp.value=qty[i.id]||'';inp.disabled=i.left===0;
+    inp.oninput=()=>{qty[i.id]=Math.max(0,parseInt(inp.value)||0);total();};
+    row.append(info,inp);return row;}));
+  if(focus){const f=document.querySelector('[data-id="'+CSS.escape(focus)+'"]');if(f)f.focus();}
+  if(gone.length)$('msg').textContent='남은 수량이 바뀌었어요: '+gone.join(', ')+'. 수량을 확인해 주세요.';
+  total();
+}
+function total(){
+  const g=group(),sub=g.items.reduce((a,i)=>a+i.price*(qty[i.id]||0),0),m=$('method').value,fee=m?D.fee[m]:null;
+  $('sum').textContent=won(sub&&fee!==null?sub+fee:sub);
+  $('fee').textContent=!m?'수령 방법을 고르면 배송비가 더해져요.':fee===null?'배송비가 아직 설정되지 않았어요.':'배송비 '+won(fee)+' 포함';
+}
+$('method').onchange=()=>{total();$('infoL').firstChild.textContent=$('method').value==='편의점택배'?'점포 번호(예: 12345)와 주소':'점포 번호 또는 주소';};
+$('pick').onchange=()=>{gid=$('pick').value;qty={};$('code').value='';$('msg').textContent='';render();};
+$('form').onsubmit=async e=>{e.preventDefault();if(busy)return;
+  const g=group(),items={};for(const i of g.items)if(qty[i.id])items[i.id]=qty[i.id];
+  if(!Object.keys(items).length)return $('msg').textContent='상품을 하나 이상 골라 주세요.';
+  const body={action:'order',req,gid,items};for(const k of ['code','who','phone','method','store','storeInfo','memo'])body[k]=$(k).value;
+  busy=true;$('go').disabled=true;$('msg').textContent='접수하는 중…';
+  let r;
+  try{r=await(await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)})).json();}
+  catch(x){busy=false;$('go').disabled=false;$('msg').textContent='접수 결과를 확인하지 못했어요. 이 화면을 닫지 말고 신청하기를 다시 눌러 주세요. 중복 접수되지 않아요.';return;}
+  busy=false;$('go').disabled=false;
+  if(!r.ok){$('msg').textContent=r.error;req=uuid();load();return;}
+  finished=true;$('form').hidden=true;const d=$('done');d.hidden=false;
+  const b=el('button','계좌 복사','m');b.onclick=()=>navigator.clipboard.writeText(r.account).then(()=>b.textContent='복사됨').catch(()=>prompt('복사해서 쓰세요',r.account));
+  const note=['['+r.group+'] 신청했어요','주문번호: '+r.id,'닉네임: '+body.who,'주문: '+r.text,'금액: '+won(r.total)].join('\n');
+  const extra=[];
+  if(r.kakao){const pre=el('p',note);pre.style.whiteSpace='pre-line';const k=el('button','신청 내용 복사하고 오픈카톡 열기','m'),tip=el('p','열린 채팅방에 붙여넣어 보내주세요.','mu');
+    k.onclick=()=>{navigator.clipboard.writeText(note).catch(()=>prompt('복사해서 채팅방에 붙여넣어 주세요',note));window.open(r.kakao,'_blank','noopener');};extra.push(pre,k,tip);}
+  d.replaceChildren(el('h2','신청이 접수됐어요'),el('p','주문번호: '+r.id),el('p',r.text),el('p','입금할 금액: '+won(r.total)),el('p','입금 계좌: '+r.account),b,el('p','입금 확인은 공구주가 직접 해요. 이 화면을 캡처해 두세요.','mu'),...extra);
+};
+if(!API_URL)$('status').textContent='아직 연결 전이에요. config.js에 웹 앱 주소를 넣어 주세요.';
+else{load();setInterval(()=>{if(!document.hidden)load()},20000);}
+</script></body></html>
