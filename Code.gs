@@ -29,8 +29,8 @@ function setup() {
       st.getRange(st.getLastRow() + 1, 1, 1, 2).setValues([row]);
     }
   });
-  if (!st.getDataRange().getValues().some(function (r) { return r[0] === '오픈카톡 링크'; })) {
-    st.getRange(st.getLastRow() + 1, 1, 1, 2).setValues([['오픈카톡 링크', '']]);
+  if (!st.getDataRange().getValues().some(function (r) { return r[0] === '오픈카톡 링크' || r[0] === '카카오톡 채널 링크'; })) {
+    st.getRange(st.getLastRow() + 1, 1, 1, 2).setValues([['카카오톡 채널 링크', '']]);
   }
   ss.getSheetByName('주문').getRange(1, 7, 1, 2).setValues([['지점명·주소', '(사용 안 함)']]);
   const gs = ss.getSheetByName('공구');
@@ -55,8 +55,8 @@ function settings_() {
     const raw = String(m[k + ' 배송비'] === undefined ? '' : m[k + ' 배송비']).trim();
     fee[k] = raw === '' ? null : int_(raw); // 비어 있으면 아직 설정 안 됨
   });
-  const kakao = String(m['오픈카톡 링크'] || '').trim();
-  return { account: String(m['계좌'] || '').trim(), kakao: /^https:\/\/open\.kakao\.com\//.test(kakao) ? kakao : '', fee: fee };
+  const kakao = String(m['카카오톡 채널 링크'] || m['오픈카톡 링크'] || '').trim();
+  return { account: String(m['계좌'] || '').trim(), kakao: /^https:\/\/(pf|open)\.kakao\.com\//.test(kakao) ? kakao : '', fee: fee };
 }
 
 function orders_() {
@@ -200,3 +200,4 @@ function doPost(e) {
     return json_(locked_(function () { return d.action === 'order' ? order_(d) : admin_(d); }));
   } catch (err) { return json_({ ok: false, error: String(err.message || err) }); }
 }
+
