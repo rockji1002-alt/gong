@@ -1,0 +1,52 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>공구주 화면</title><link rel="stylesheet" href="style.css"></head>
+<body><main>
+<h1>공구주 화면</h1>
+<form id="login" class="f"><label>관리자 비밀번호<input id="key" type="password" autocomplete="current-password" required></label><button class="m">열기</button></form>
+<p id="msg" role="alert" style="margin:0"></p>
+<div id="app" hidden style="display:none;gap:14px">
+<section class="f"><label>공구<select id="pick"></select></label><button id="link">이 공구 신청 링크 복사</button><div id="stock"></div></section>
+<section><div class="r"><h2>주문</h2><button id="reload">새로고침</button></div>
+<select id="flt" aria-label="주문 보기"><option value="all">전체</option><option value="unpaid">미입금</option><option value="unship">입금 완료 · 미발송</option><option value="cancel">취소</option></select><div id="list"></div></section>
+</div>
+</main><script src="config.js"></script><script>
+const $=id=>document.getElementById(id),won=n=>Number(n).toLocaleString('ko-KR')+'원';
+const el=(t,text,cls)=>{const e=document.createElement(t);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
+let key='',D,gid,busy=false;
+async function call(extra){
+  if(busy){render();return;}busy=true;$('msg').textContent='처리하는 중…';
+  try{const r=await(await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'list',key,...extra})})).json();
+    if(!r.ok)throw new Error(r.error);D=r;$('msg').textContent='';$('login').hidden=true;$('app').hidden=false;$('app').style.display='grid';}
+  catch(e){$('msg').textContent=e.message==='Failed to fetch'?'연결하지 못했어요. 새로고침해서 반영됐는지 확인해 주세요.':e.message;}
+  busy=false;if(D)render();
+}
+function copyBtn(label,text){const b=el('button',label);b.type='button';b.onclick=()=>navigator.clipboard.writeText(text).then(()=>{b.textContent='복사됨';setTimeout(()=>b.textContent=label,1200)}).catch(()=>prompt('복사해서 쓰세요',text));return b;}
+function render(){
+  if(!D.groups.some(g=>g.id===gid))gid=D.groups[0]&&D.groups[0].id;
+  $('pick').replaceChildren(...D.groups.map(g=>new Option(g.name+(g.closed?' (마감)':''),g.id)));if(gid)$('pick').value=gid;
+  const g=D.groups.find(x=>x.id===gid),os=D.orders.filter(o=>o.gid===gid);
+  $('stock').replaceChildren(...(g?g.items:[]).map(i=>el('div',i.name+' · 주문 '+os.reduce((a,o)=>a+(o.canceled?0:o.items[i.id]||0),0)+'개'+(i.left===null?'':' · 남은 '+i.left+'개'))));
+  const f=$('flt').value;
+  const show=os.filter(o=>f==='cancel'?o.canceled:f==='all'?true:!o.canceled&&(f==='unpaid'?!o.paid:o.paid&&!o.shipped)).reverse();
+  $('list').replaceChildren(...show.map(o=>{
+    const box=el('div',null,'o'),head=el('div',null,'r');head.append(el('b',o.who+(o.canceled?' (취소)':'')),el('b',won(o.total)));
+    box.append(head,el('div',o.text),el('div',['주문번호 '+o.id,o.time,o.phone,o.method,o.store,o.storeInfo,o.memo].filter(Boolean).join(' · '),'mu'));
+    const set=(field,value)=>call({action:'update',id:o.id,field,value});
+    const checks=el('div',null,'btns');
+    for(const [k,t] of [['paid','입금 확인'],['shipped','발송 완료']]){const l=el('label',null,'ck'),c=el('input');c.type='checkbox';c.checked=o[k];c.disabled=o.canceled;c.onchange=()=>set(k,c.checked);l.append(c,t);checks.append(l);}
+    const tr=el('input');tr.value=o.track;tr.placeholder='송장번호 (선택)';tr.maxLength=60;tr.setAttribute('aria-label','송장번호');tr.onchange=()=>set('track',tr.value);
+    const msgs=el('div',null,'btns');
+    msgs.append(
+      copyBtn('입금 안내 복사',o.who+'님 주문 내역\n'+o.text+'\n합계 '+won(o.total)+' (배송비 포함)\n입금 계좌: '+D.account),
+      copyBtn('입금 확인 문구 복사','입금 확인했습니다. 좋은 하루 보내세요 :)'),
+      copyBtn('발송 문구 복사','발송했습니다. 공구 탑승해 주셔서 감사합니다 :)'+(o.track?'\n송장번호: '+o.track:'')));
+    const c=el('button',o.canceled?'취소 되돌리기':'주문 취소','danger');c.onclick=()=>{if(confirm(o.who+'님 주문: '+c.textContent+' 할까요?'))set('canceled',!o.canceled)};
+    msgs.append(c);box.append(checks,tr,msgs);return box;}));
+  if(!show.length)$('list').append(el('p','해당하는 주문이 없어요.','mu'));
+}
+$('login').onsubmit=e=>{e.preventDefault();key=$('key').value.trim();call();};
+$('reload').onclick=()=>call();
+$('pick').onchange=()=>{gid=$('pick').value;render();};
+$('flt').onchange=render;
+$('link').onclick=e=>{if(!gid)return;const u=new URL('apply.html',location.href);u.search='?g='+encodeURIComponent(gid);navigator.clipboard.writeText(u.href).then(()=>{$('msg').textContent='신청 링크를 복사했어요.'}).catch(()=>prompt('복사해서 쓰세요',u.href));};
+if(!API_URL)$('msg').textContent='아직 연결 전이에요. config.js에 웹 앱 주소를 넣어 주세요.';
+</script></body></html>
