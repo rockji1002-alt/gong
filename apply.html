@@ -78,7 +78,7 @@ $('form').onsubmit=async e=>{e.preventDefault();if(busy)return;
     // 접수하는 사이에 마감된 경우: 바로 확인창을 띄움
     if(changed.size&&!$('form').hidden)$('form').requestSubmit();return;}
   finished=true;$('form').hidden=true;const d=$('done');d.hidden=false;
-  const note=['['+r.group+'] 신청했습니다','주문번호: '+r.id,'이름: '+body.who,'주문: '+r.text,'금액: '+won(r.total)].join('\n');
+  const note=['['+r.group+'] 신청','주문번호: '+r.id,'이름: '+body.who,'주문: '+r.text,'금액: '+won(r.total)].join('\n');
   const extra=[];
   const link=r.kakao||KAKAO_URL;{const pre=el('p',note);pre.style.whiteSpace='pre-line';const k=el('button',link?'신청 내용 복사하고 카카오톡 채널 열기':'신청 내용 복사하기','m'),tip=el('p',link?'열린 채널 채팅방에 붙여넣어 보내 주세요.':'복사한 내용을 카카오톡 채널 채팅에 붙여넣어 보내 주세요.','mu');
     k.onclick=()=>{navigator.clipboard.writeText(note).then(()=>{tip.textContent='복사됐어요! 채팅방에 붙여넣어 보내 주세요.';}).catch(()=>prompt('복사해서 채팅방에 붙여넣어 주세요',note));if(link)window.open(link,'_blank','noopener');};extra.push(pre,k,tip);}
